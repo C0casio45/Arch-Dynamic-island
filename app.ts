@@ -90,22 +90,35 @@ window.island-window { background: transparent; }
   font-size: 14px;
 }
 
-/* low-battery warning shown briefly in the date pill (iPhone-DI style): a red
-   battery-alert glyph + "Batterie faible XX%", with .date-pill.battery slightly
-   taller. The width grows via widthRequest in Island.tsx. */
-.date-pill.battery {
+/* low-battery warning — its OWN window (island-battery) shown OVER the date pill.
+   A layer surface can't shrink back after growing, so morphing the date pill left
+   it stuck big; this separate window just unmaps. iPhone-DI style: a slightly
+   bigger @bg pill with an Apple battery SVG (white outline + red fill) + WHITE text. */
+.battery-root {
+  padding: 4px 30px 18px 30px; /* transparent: shadow room; top 4 aligns with the date pill */
+}
+.battery-pill {
+  background-color: @bg;
+  color: @fg;
+  border-radius: 14px;
+  box-shadow: 0 2px 7px 0 alpha(black, 0.13);
   min-height: 36px;
-}
-.battery-glyph {
-  color: #e23b3b;
-  font-size: 15px;
-}
-.battery-text {
-  color: #e23b3b;
-  font-family: "JetBrainsMono Nerd Font", monospace;
+  min-width: 230px; /* a touch bigger than the date pill (~210) → covers it + slight L/R grow */
+  padding: 0 18px;
+  font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
   font-size: 13px;
   font-weight: bold;
-  margin-left: 6px;
+}
+.battery-icon {
+  min-width: 26px;
+  min-height: 13px;
+  margin-right: 9px;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+.battery-text {
+  color: @fg; /* white/cream — the icon carries the red */
 }
 
 /* ---------- calendar card (glass) joined under the pill ---------- */

@@ -826,7 +826,7 @@ export default function Island() {
     // Measure only the COLLAPSED pill (it's wider when open). Snap pillNat, the
     // collapsed block width, and the side spacing directly — a quiet refresh
     // when the time / weather icon changes the pill's width.
-    if (!pillRef || calOpen.peek() || batteryWarn.peek()) return
+    if (!pillRef || calOpen.peek()) return
     const nat = pillRef.measure(Gtk.Orientation.HORIZONTAL, -1)[1]
     if (nat > 0) {
       // Round UP to an EVEN width so the collapsed pill (widthRequest=blockW),
@@ -922,20 +922,14 @@ export default function Island() {
              bottom rounding). pillOpen tracks the card's height: true as it starts
              unfolding (ms 30), false at the fold-end (ms 380). */
           class={createComputed(
-            () =>
-              "date-pill" +
-              (pillOpen() ? " open" : "") +
-              (boot() ? " boot" : "") +
-              (batteryWarn() ? " battery" : ""),
+            () => "date-pill" + (pillOpen() ? " open" : "") + (boot() ? " boot" : ""),
           )}
           /* hexpand + halign:CENTER centre the pill inside the FIXED-width
              date-root; widthRequest=blockW then grows the pill INSIDE that fixed
              window (smooth GTK relayout — no janky layer-surface resize). */
           hexpand
           halign={Gtk.Align.CENTER}
-          /* width = blockW normally; during the low-battery warning, a slightly
-             wider fixed value so "Batterie faible XX%" fits (a small L/R grow). */
-          widthRequest={createComputed(() => (batteryWarn() ? 250 : blockW()))}
+          widthRequest={blockW}
           $={(self) => {
             pillRef = self
             // Open-on-hover lives on the PILL (tight zone) — not the wide,
@@ -956,22 +950,9 @@ export default function Island() {
               width (hexpand) but draws at its natural size, centred (halign) — so
               the clock + icon stay centred when the pill widens to the card width
               on open (they were packed at the START = left otherwise). */}
-          <box
-            hexpand
-            halign={Gtk.Align.CENTER}
-            visible={createComputed(() => !batteryWarn())}
-          >
+          <box hexpand halign={Gtk.Align.CENTER}>
             <label label={clock} />
             <label class="weather-icon" label={weatherIcon} />
-          </box>
-          {/* low-battery warning — replaces the clock for ~6s when the battery
-              crosses a low threshold (or on `battery test`). */}
-          <box class="battery-warn" hexpand halign={Gtk.Align.CENTER} visible={batteryWarn}>
-            <label class="battery-glyph" label={"\u{F0083}"} />
-            <label
-              class="battery-text"
-              label={battery((b) => `Batterie faible · ${b.pct} %`)}
-            />
           </box>
         </box>
       </box>
@@ -1462,6 +1443,38 @@ export default function Island() {
     pillRef: (w) => (recordPillRef = w),
   })
 
+  // ---------- low-battery warning window (its OWN window, over the date pill) --
+  // A layer surface can't shrink back after growing, so the warning is its OWN
+  // window (mapped via visible={batteryWarn}, unmapped when it ends → it "shrinks"
+  // cleanly) rather than morphing the date pill (which left the surface stuck big).
+  // iPhone-DI style: a slightly bigger @bg pill with an Apple battery SVG (white
+  // outline + red fill) + white text, centred OVER the date pill (covers it while
+  // shown). prop order: visible AFTER layer (see the dateWindow note).
+  const BATTERY_ICON = `${GLib.get_home_dir()}/.config/ags/assets/battery-low.svg`
+  const batteryWindow = (
+    <window
+      name="island-battery"
+      namespace="island"
+      class="island-window"
+      layer={Astal.Layer.OVERLAY}
+      exclusivity={Astal.Exclusivity.IGNORE}
+      anchor={TOP}
+      application={app}
+      visible={batteryWarn}
+    >
+      <box class="battery-root" halign={Gtk.Align.CENTER}>
+        <box class="battery-pill" halign={Gtk.Align.CENTER}>
+          <box
+            class="battery-icon"
+            valign={Gtk.Align.CENTER}
+            css={`background-image: url("file://${BATTERY_ICON}");`}
+          />
+          <label class="battery-text" label={battery((b) => `Batterie faible · ${b.pct} %`)} />
+        </box>
+      </box>
+    </window>
+  )
+
   return [
     dateWindow,
     calWindow,
@@ -1470,5 +1483,6 @@ export default function Island() {
     meetingWindow,
     timerWindow,
     recordWindow,
+    batteryWindow,
   ]
 }
