@@ -216,14 +216,36 @@ export default function Island() {
   const [battery, setBattery] = createState(readBattery())
   interval(30_000, () => setBattery(readBattery()))
 
-  const [batteryWarn, setBatteryWarn] = createState(false)
+  const [batteryWarn, setBatteryWarn] = createState(false) // logical "show" (~6s)
+  // Transition (grow/shrink): the window is a FIXED-size surface; batteryVisible
+  // maps/unmaps it, and batteryReveal toggles the `.shown` class that CSS-grows
+  // the pill INSIDE it — from the date-pill's size up to the warning size, and
+  // back down on dismiss (a child relayout, so the layer surface never resizes).
+  const [batteryVisible, setBatteryVisible] = createState(false)
+  const [batteryReveal, setBatteryReveal] = createState(false)
   let batteryWarnTimer: { cancel: () => void } | null = null
+  let batterySeq: { cancel: () => void } | null = null
   let lastWarnLevel = 999 // fire once per crossed threshold; reset when charging
   const showBatteryWarn = () => {
     setBatteryWarn(true)
     batteryWarnTimer?.cancel()
     batteryWarnTimer = timeout(6000, () => setBatteryWarn(false))
   }
+  // Click the warning → dismiss early (it shrinks back, then the window unmaps).
+  const dismissBattery = () => {
+    batteryWarnTimer?.cancel()
+    setBatteryWarn(false)
+  }
+  batteryWarn.subscribe(() => {
+    batterySeq?.cancel()
+    if (batteryWarn.peek()) {
+      setBatteryVisible(true) // map at the initial (date-pill) size — batteryReveal=false
+      batterySeq = timeout(ms(40), () => batteryWarn.peek() && setBatteryReveal(true)) // then GROW
+    } else {
+      setBatteryReveal(false) // SHRINK back to the initial size ...
+      batterySeq = timeout(ms(340), () => !batteryWarn.peek() && setBatteryVisible(false)) // ... then unmap
+    }
+  })
   battery.subscribe(() => {
     const b = battery.peek()
     if (b.charging) {
@@ -1444,12 +1466,11 @@ export default function Island() {
   })
 
   // ---------- low-battery warning window (its OWN window, over the date pill) --
-  // A layer surface can't shrink back after growing, so the warning is its OWN
-  // window (mapped via visible={batteryWarn}, unmapped when it ends → it "shrinks"
-  // cleanly) rather than morphing the date pill (which left the surface stuck big).
-  // iPhone-DI style: a slightly bigger @bg pill with an Apple battery SVG (white
-  // outline + red fill) + white text, centred OVER the date pill (covers it while
-  // shown). prop order: visible AFTER layer (see the dateWindow note).
+  // FIXED-size surface (a layer surface can't shrink): the pill GROWS/SHRINKS
+  // inside it. On show it maps at the date-pill's size and grows to the warning
+  // size (iPhone-DI style); on dismiss (6s timeout OR a click) it shrinks back,
+  // then the window unmaps. @bg pill, Apple battery SVG (white outline + red
+  // fill) + white text, centred OVER the date pill. visible AFTER layer (dateWindow note).
   const BATTERY_ICON = `${GLib.get_home_dir()}/.config/ags/assets/battery-low.svg`
   const batteryWindow = (
     <window
@@ -1460,16 +1481,45 @@ export default function Island() {
       exclusivity={Astal.Exclusivity.IGNORE}
       anchor={TOP}
       application={app}
-      visible={batteryWarn}
+      visible={batteryVisible}
     >
       <box class="battery-root" halign={Gtk.Align.CENTER}>
-        <box class="battery-pill" halign={Gtk.Align.CENTER}>
-          <box
-            class="battery-icon"
-            valign={Gtk.Align.CENTER}
-            css={`background-image: url("file://${BATTERY_ICON}");`}
-          />
-          <label class="battery-text" label={battery((b) => `Batterie faible · ${b.pct} %`)} />
+        <box
+          class="battery-pill"
+          /* Sizing is INLINE so the INITIAL width matches the date pill's real
+             width (blockW — weather-aware) → the warning grows out of the clock,
+             covering it with no peek-out. batteryReveal flips initial↔grown; the
+             .battery-pill `transition` animates it. */
+          css={createComputed(() =>
+            batteryReveal()
+              ? "min-width: 300px; min-height: 44px; padding: 0 24px; border-radius: 16px;"
+              : `min-width: ${blockW() || 200}px; min-height: 28px; padding: 0 16px; border-radius: 14px;`,
+          )}
+          hexpand
+          halign={Gtk.Align.CENTER}
+          valign={Gtk.Align.START}
+          $={(self) => {
+            self.set_overflow(Gtk.Overflow.HIDDEN) // clip content while small → revealed as the pill grows
+            try {
+              self.set_cursor(Gdk.Cursor.new_from_name("pointer", null))
+            } catch (_e) {
+              /* cursor is affordance only */
+            }
+            const click = new Gtk.GestureClick()
+            click.connect("released", () => dismissBattery())
+            self.add_controller(click)
+          }}
+        >
+          {/* inner hexpand + halign:CENTER keeps the icon+text centred when the
+              pill is WIDER than the content (mirrors the date pill's inner box). */}
+          <box hexpand halign={Gtk.Align.CENTER}>
+            <box
+              class="battery-icon"
+              valign={Gtk.Align.CENTER}
+              css={`background-image: url("file://${BATTERY_ICON}");`}
+            />
+            <label class="battery-text" label={battery((b) => `Batterie faible · ${b.pct} %`)} />
+          </box>
         </box>
       </box>
     </window>

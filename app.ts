@@ -95,24 +95,35 @@ window.island-window { background: transparent; }
    it stuck big; this separate window just unmaps. iPhone-DI style: a slightly
    bigger @bg pill with an Apple battery SVG (white outline + red fill) + WHITE text. */
 .battery-root {
-  padding: 4px 30px 18px 30px; /* transparent: shadow room; top 4 aligns with the date pill */
+  /* FIXED size → the window/layer surface never resizes; the pill grows/shrinks
+     INSIDE it. Room for the grown pill (300x44) + shadow; top 4 aligns the pill
+     with the date pill so it reads as the clock growing. */
+  min-width: 360px;
+  min-height: 66px;
+  padding: 4px 30px 18px 30px;
 }
 .battery-pill {
   background-color: @bg;
   color: @fg;
-  border-radius: 14px;
-  box-shadow: 0 2px 7px 0 alpha(black, 0.13);
-  min-height: 36px;
-  min-width: 230px; /* a touch bigger than the date pill (~210) → covers it + slight L/R grow */
-  padding: 0 18px;
+  box-shadow: 0 2px 9px 0 alpha(black, 0.16);
   font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: bold;
+  /* SIZE is driven by INLINE css in Island.tsx — initial = the date pill's real
+     width (blockW, weather-aware) so the warning grows OUT of the clock with no
+     peek-out; grown = the warning size. Content is clipped (overflow=HIDDEN) →
+     revealed BY the grow, no fade. This transition animates those inline
+     changes; both axes share ms(300) so width and height grow in lockstep. */
+  transition:
+    min-width ${ms(300)}ms ease,
+    min-height ${ms(300)}ms ease,
+    padding ${ms(300)}ms ease,
+    border-radius ${ms(300)}ms ease;
 }
 .battery-icon {
-  min-width: 26px;
-  min-height: 13px;
-  margin-right: 9px;
+  min-width: 32px;
+  min-height: 16px;
+  margin-right: 12px;
   background-size: contain;
   background-repeat: no-repeat;
   background-position: center;
