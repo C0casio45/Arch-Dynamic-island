@@ -1,0 +1,9 @@
+# Google Calendar SECRET iCal URL.
+# Get it from: Google Calendar → Settings → (your calendar) → Integrate calendar
+# → "Secret address in iCal format" (it sits just below the public one).
+#
+# Copy this file to `agenda-url` (no .example), paste your URL below, then
+#   chmod 600 agenda-url
+# `agenda-url` is gitignored — NEVER commit the real one (it grants read access
+# to your whole calendar). Lines starting with # are ignored.
+https://calendar.google.com/calendar/ical/YOUR_EMAIL%40example.com/private-YOUR_SECRET_TOKEN/basic.ics

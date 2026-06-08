@@ -1,0 +1,20 @@
+# --- secrets — NEVER commit (private Google Calendar iCal URL with token) ---
+agenda-url
+
+# --- dependencies & generated GI type stubs (regenerate, see README) ---
+node_modules/
+@girs/
+
+# --- python venv for the agenda fetcher (~200 MB; regenerate, see README) ---
+scripts/agenda-venv/
+
+# --- local debug knob (animation slow-motion; defaults to 1 when absent) ---
+slowmo
+
+# --- editor / OS noise ---
+*.swp
+*.swo
+*~
+*.bak
+*.bak.*
+.DS_Store
