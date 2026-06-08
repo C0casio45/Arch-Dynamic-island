@@ -57,6 +57,8 @@ cd ~/.config/ags
 npm install
 ```
 
+**Quick path:** from the repo root, run **`./install/install.sh`** — it installs the systemd service, the `island-timer` CLI and the timer launcher, then prints the remaining manual steps (font, locale, agenda, camera). Prefer to do it by hand? Follow the sections below instead.
+
 Run it as a **systemd user service** (auto‑restart, logs to the journal):
 
 ```sh
@@ -165,7 +167,7 @@ ags bundle app.ts /tmp/x.js -g 4
 systemctl --user restart dynamic-island   # reload after edits
 ```
 
-Layout: `app.ts` (entry + global CSS + IPC), `widget/Island.tsx` (the windows & logic), `widget/Goo.tsx` (the metaball animation), `widget/Calendar.tsx`, `widget/anim.ts` (the `slowmo` knob), `scripts/` (agenda, voice), `apps/` (the timer app).
+Layout: `app.ts` (entry + global CSS + IPC), `widget/Island.tsx` (the windows & logic), `widget/Goo.tsx` (the metaball animation), `widget/Calendar.tsx`, `widget/anim.ts` (the `slowmo` knob), `scripts/` (agenda, voice), `apps/` (the timer app), `install/` (service, launcher, installer).
 
 ---
 

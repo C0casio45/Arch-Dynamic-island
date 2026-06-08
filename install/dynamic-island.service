@@ -1,0 +1,18 @@
+[Unit]
+Description=AGS Dynamic Island
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+# French locale for the Gtk.Calendar (see README → "French locale").
+# Drop these two lines if you translate the UI to another language.
+Environment=LC_ALL=fr_FR.UTF-8
+Environment=LOCPATH=%h/.local/lib/locale
+# `ags run` loads ~/.config/ags by default — so the repo must live there.
+ExecStart=/usr/bin/ags run
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

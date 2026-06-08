@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Dynamic Island countdown timer.
+#   island-timer 25      → start a 25-minute countdown side-pill
+#   island-timer 0.5     → 30 seconds (fractional minutes ok)
+#   island-timer stop    → cancel the running timer
+# Click the pill to pause/resume. Sends the request to the AGS instance "ags".
+exec ags request -i ags "timer ${*:-}"

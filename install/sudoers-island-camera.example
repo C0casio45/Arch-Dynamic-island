@@ -1,0 +1,14 @@
+# Dynamic Island — camera kill-switch (voice pill → camera toggle).
+#
+# The toggle unbinds/binds the uvcvideo USB interface so the webcam can be cut
+# even mid-call (scripts/voice.sh runs these with `sudo -n`). That needs
+# passwordless access to exactly these commands — nothing more.
+#
+# Install:
+#   sudo install -m 0440 install/sudoers-island-camera.example /etc/sudoers.d/island-camera
+#   sudo visudo -f /etc/sudoers.d/island-camera      # then replace YOUR_USER below
+#
+# Check the driver matches your webcam first:
+#   lsmod | grep -i uvc        ls /sys/bus/usb/drivers/uvcvideo
+# If yours differs (e.g. a different module), adjust the paths accordingly.
+YOUR_USER ALL=(root) NOPASSWD: /usr/bin/tee /sys/bus/usb/drivers/uvcvideo/unbind, /usr/bin/tee /sys/bus/usb/drivers/uvcvideo/bind, /usr/bin/modprobe uvcvideo
