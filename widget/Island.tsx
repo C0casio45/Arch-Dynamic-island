@@ -6,7 +6,7 @@ import { createState, createComputed, Accessor } from "ags"
 import GLib from "gi://GLib?version=2.0"
 import Gio from "gi://Gio?version=2.0"
 import Calendar, { Day } from "./Calendar"
-import { playDetach } from "./Goo"
+import { playDetach, playFlip } from "./Goo"
 import { ms } from "./anim"
 
 // External control surface for the countdown timer. Assigned inside Island();
@@ -389,16 +389,43 @@ export default function Island() {
     sinkMuted: false,
     camOn: true,
   })
+  // VIDEO-CALL CONNECT FLICKER: apps briefly open then close the mic while
+  // negotiating, so `active` flutters true→false→true in well under a second.
+  // Un-debounced, the goo plays "in" (bud out LEFT) and then immediately "out"
+  // (the pastille sucks back toward the CENTRE — i.e. rightward, under the clock;
+  // exactly the user's report). So HOLD an active→inactive flip for
+  // VOICE_OFF_GRACE; a re-activation within it cancels the blip → the goo buds in
+  // ONCE and stays. (Other fields — mute/cam — still update immediately.)
+  const VOICE_OFF_GRACE = 800
+  let pendingVoiceOff: { cancel: () => void } | null = null
   const refreshVoice = () => {
     execAsync(["bash", VOICE_SH, "status"])
       .then((out) => {
         const [active = "0", mic = "0", sound = "0", cam = "0"] = out.trim().split("|")
-        setVoice({
-          active: active === "1",
+        const isActive = active === "1"
+        const v: Voice = {
+          active: isActive,
           micMuted: mic === "1",
           sinkMuted: sound === "1",
           camOn: cam === "1",
-        })
+        }
+        if (isActive) {
+          pendingVoiceOff?.cancel() // (re)activated → cancel any pending off
+          pendingVoiceOff = null
+          setVoice(v)
+        } else if (voice.peek().active) {
+          // just went inactive while showing active → debounce the OFF. Keep
+          // active, refresh the other fields, confirm the off after the grace
+          // (do NOT reset the timer on repeat blips — only a re-activation cancels).
+          setVoice({ ...v, active: true })
+          if (!pendingVoiceOff)
+            pendingVoiceOff = timeout(VOICE_OFF_GRACE, () => {
+              pendingVoiceOff = null
+              setVoice({ ...voice.peek(), active: false })
+            })
+        } else {
+          setVoice(v) // already inactive → just sync the mute/cam fields
+        }
       })
       .catch(() => {})
   }
@@ -1332,9 +1359,58 @@ export default function Island() {
     const [displaySide, setDisplaySide] = createState<"left" | "right">(
       opts.side.peek() ?? "right",
     )
+    // FLIP morph — a transient pill changing slots (e.g. timer right→left when
+    // Spotify starts and music claims the right). Instead of the window
+    // TELEPORTING, hide it INSTANTLY (unmap via `flipping`), reposition while
+    // hidden, and fly a blob from the old side ACROSS to the new (playFlip,
+    // behind the clock), then remap at the new side OVER the held-opaque blob.
+    // No reveal/goo changes → wireDetach (which returns early on a same-active
+    // side change) is untouched. prevSide tells an APPEAR (null→side) or a
+    // duplicate emit (the slot accessors double-fire) from a real side↔side.
+    const [flipping, setFlipping] = createState(false)
+    let flipPillBox: Gtk.Widget | null = null
+    let flipAbort: (() => void) | null = null
+    let prevSide = opts.side.peek()
     opts.side.subscribe(() => {
       const s = opts.side.peek()
-      if (s !== null) setDisplaySide(s)
+      const from = prevSide
+      prevSide = s
+      if (s === null) {
+        // deactivating: drop any flip, return to a normal mapped window (the pill
+        // is hidden via reveal anyway); displaySide holds for wireDetach's goo-out.
+        flipAbort?.()
+        flipAbort = null
+        setFlipping(false)
+        return
+      }
+      if (from === null || from === s) {
+        setDisplaySide(s) // appear, or a duplicate emit — just sit on the side
+        return
+      }
+      // real FLIP from → s. The displaced pill RE-APPEARS on its new side with a
+      // normal goo BUD-IN ("le gooey se fait à gauche") — NOT a blob travelling
+      // across behind the clock. The OLD side just unmaps; the slot's new
+      // occupant (music/voice) buds in THERE via its own goo ("à droite la
+      // transformation"). Net: two goos bud out of the clock at once — the
+      // displaced pill to its new side, the new occupant to the freed side.
+      flipAbort?.()
+      if (!ready) {
+        setDisplaySide(s) // startup: no goo, just move
+        return
+      }
+      const half = pillNat.peek() / 2
+      const restInner = half + GAP + SIDE_INNER_PAD
+      const width = flipPillBox?.measure(Gtk.Orientation.HORIZONTAL, -1)[1] ?? 0
+      setFlipping(true) // unmap on the OLD side (instant vanish — the new occupant goos in there)
+      setDisplaySide(s) // move to the new side while unmapped
+      flipAbort = playDetach({
+        side: s,
+        mode: "in",
+        pillHalf: half,
+        restInner,
+        widthOf: () => width,
+        onDone: () => setFlipping(false), // reveal the pill on the new side, over the goo
+      })
     })
     // Hover state for the optional ✕ (only ever set true when opts.onClose exists,
     // since the hover controller below is added only then).
@@ -1368,7 +1444,7 @@ export default function Island() {
       marginLeft={createComputed(() => (displaySide() === "left" ? 0 : sideOffset()))}
       marginRight={createComputed(() => (displaySide() === "left" ? sideOffset() : 0))}
       application={app}
-      visible
+      visible={flipping((f) => !f)}
     >
       <box
         class={displaySide((s) => `${opts.rootBase} ${s === "left" ? "left" : "right"}`)}
@@ -1392,6 +1468,7 @@ export default function Island() {
               click.connect("released", () => opts.onClick())
               self.add_controller(click)
               opts.pillRef?.(self) // let the goo measure this pill's real width
+              flipPillBox = self // …and let the FLIP blob measure it too
               if (opts.onClose) {
                 // hovering the pill reveals the ✕ (and grows the pill)
                 const mh = new Gtk.EventControllerMotion()

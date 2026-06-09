@@ -290,6 +290,95 @@ export function playDetach(opts: DetachOpts): () => void {
   return destroy
 }
 
+// ---- playFlip --------------------------------------------------------------
+// A side pill changed slots (e.g. a timer on the RIGHT when Spotify starts and
+// music claims the right → the timer moves to the LEFT). Instead of the window
+// teleporting, the caller unmaps it and we fly a throwaway blob from the OLD
+// rest position ACROSS the centre to the NEW one. On the TOP layer (behind the
+// OVERLAY pills) so the clock stays readable — the blob ducks BEHIND the date
+// pill mid-trip and re-emerges on the far side. The caller hides the real pill
+// for the whole trip and re-shows it at `to` in onDone (it lands OVER the blob,
+// which is held opaque, then destroyed). Width is identical on both sides, so
+// this is a pure translate — no circle→stadium grow.
+export interface FlipOpts {
+  from: "left" | "right"
+  to: "left" | "right"
+  restInner: number //  centre→pill inner edge at rest (same number Island computes)
+  width: number //      the pill's width (identical on both sides)
+  centerX?: number
+  pillH?: number //     pill height (default 28)
+  topY?: number //      blob top (default 4)
+  duration?: number //  ms of travel (default 460)
+  onDone?: () => void // fired at landing → caller re-shows the real pill at `to`
+}
+
+export function playFlip(opts: FlipOpts): () => void {
+  ensureCss()
+  const pillH = opts.pillH ?? 28
+  const dotH = pillH
+  const dotW = Math.max(dotH, Math.round(opts.width))
+  const duration = (opts.duration ?? 460) * SLOWMO
+  const centerX = opts.centerX ?? screenWidth() / 2
+  const topY = opts.topY ?? 4
+  const W = screenWidth()
+  const H = topY + Math.max(pillH, dotH) + PAD
+
+  const { TOP, LEFT, RIGHT } = Astal.WindowAnchor
+  const win = new Astal.Window({
+    application: app,
+    namespace: "island-goo",
+    layer: Astal.Layer.TOP, // behind the pills → the clock stays visible
+    anchor: TOP | LEFT | RIGHT,
+    exclusivity: Astal.Exclusivity.IGNORE,
+  })
+  win.add_css_class("goo-window")
+  const fixed = new Gtk.Fixed()
+  fixed.set_size_request(W, H)
+  const goo = new GooBox()
+  goo.append(fixed)
+  win.set_child(goo)
+
+  // Blob left-edge X at a side's rest position (mirrors playDetach.leftOf).
+  const restLeftX = (side: "left" | "right") => {
+    const edgeX = centerX + (side === "right" ? 1 : -1) * opts.restInner
+    return side === "right" ? edgeX : edgeX - dotW
+  }
+  const xFrom = restLeftX(opts.from)
+  const xTo = restLeftX(opts.to)
+  const dotY = topY + (pillH - dotH) / 2
+  const dot = blob("goo-dot", dotW, dotH)
+  fixed.put(dot, Math.round(xFrom), dotY)
+  win.set_visible(true)
+
+  // easeInOut: accelerate off the old side, decelerate onto the new.
+  const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+  const TAIL_MS = ms(300) // hold opaque while the real pill re-shows over it
+  const FRAME = 16
+  const total = duration + TAIL_MS
+  let elapsed = 0
+  let announced = false
+  let timer: { cancel: () => void } | null = null
+  let dead = false
+  const destroy = () => {
+    if (dead) return
+    dead = true
+    timer?.cancel()
+    timer = null
+    win.destroy()
+  }
+  timer = interval(FRAME, () => {
+    elapsed += FRAME
+    const p = Math.min(1, elapsed / duration)
+    fixed.move(dot, Math.round(xFrom + (xTo - xFrom) * easeInOut(p)), dotY)
+    if (elapsed >= duration && !announced) {
+      announced = true
+      opts.onDone?.() // re-show the real pill at `to`, over the held-opaque blob
+    }
+    if (elapsed >= total) destroy()
+  })
+  return destroy
+}
+
 // ---- demo ------------------------------------------------------------------
 // Standalone visual check (not used by Island). Plays a detach on each side,
 // looping, so you can eyeball the goo. Run from a throwaway entry:

@@ -1,14 +1,17 @@
 # Dynamic Island — camera kill-switch (voice pill → camera toggle).
 #
-# The toggle unbinds/binds the uvcvideo USB interface so the webcam can be cut
-# even mid-call (scripts/voice.sh runs these with `sudo -n`). That needs
-# passwordless access to exactly these commands — nothing more.
+# scripts/voice.sh runs the camera toggle with `sudo -n`, so it needs
+# passwordless access to exactly these commands — nothing more. Two methods:
 #
-# Install:
+#  • PREFERRED (MSI, real power-off): the EC helper /usr/local/bin/msi-webcam,
+#    which flips EC 0x2e bit 1 → the webcam leaves the USB bus entirely. Install:
+#      sudo install -m755 install/msi-webcam /usr/local/bin/msi-webcam
+#  • FALLBACK (any webcam): a uvcvideo driver unbind/bind (detaches the driver;
+#    the device stays powered). Works mid-call; `modprobe -r` does not.
+# voice.sh uses the EC helper when present, else the unbind. Keep both rule sets
+# (or drop the one you don't use); adjust the uvcvideo paths if your driver differs.
+#
+# Install this file:
 #   sudo install -m 0440 install/sudoers-island-camera.example /etc/sudoers.d/island-camera
 #   sudo visudo -f /etc/sudoers.d/island-camera      # then replace YOUR_USER below
-#
-# Check the driver matches your webcam first:
-#   lsmod | grep -i uvc        ls /sys/bus/usb/drivers/uvcvideo
-# If yours differs (e.g. a different module), adjust the paths accordingly.
-YOUR_USER ALL=(root) NOPASSWD: /usr/bin/tee /sys/bus/usb/drivers/uvcvideo/unbind, /usr/bin/tee /sys/bus/usb/drivers/uvcvideo/bind, /usr/bin/modprobe uvcvideo
+YOUR_USER ALL=(root) NOPASSWD: /usr/local/bin/msi-webcam on, /usr/local/bin/msi-webcam off, /usr/local/bin/msi-webcam status, /usr/bin/tee /sys/bus/usb/drivers/uvcvideo/unbind, /usr/bin/tee /sys/bus/usb/drivers/uvcvideo/bind, /usr/bin/modprobe uvcvideo

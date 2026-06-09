@@ -1,0 +1,57 @@
+#!/bin/bash
+# ⚠️  HARDWARE-SPECIFIC — can be DANGEROUS on other machines. READ THIS.
+#
+# This writes a raw byte to the laptop's Embedded Controller (EC). The webcam
+# register used here — EC 0x2e, bit 1 (1=on, 0=off) — is verified ONLY on an
+# MSI GL75 9SE (MS-17E5, EC firmware 17E5EMS1.101, Bison 5986:211c webcam).
+# It's the register the msi-ec project uses across the MSI range, so it's
+# *likely* correct on other MSI laptops — but NOT guaranteed. On a NON-MSI
+# laptop the same EC register can control something else entirely (fans, power
+# rails, …), so poking it blindly could misbehave or damage hardware. This
+# script therefore REFUSES to run unless the DMI vendor is MSI (override with
+# MSI_WEBCAM_FORCE=1 — at your own risk, only after confirming your EC layout,
+# e.g. via github.com/BeardOverflow/msi-ec).
+#
+# What it does: a REAL hardware kill-switch — "off" drops the webcam off the USB
+# bus entirely (true privacy), unlike a uvcvideo unbind (driver-detach only).
+# Useful when msi-ec refuses your EC firmware. Accesses the EC via ec_sys.
+#
+#   msi-webcam on | off | status      (status prints 1=on / 0=off)
+#
+# Runs as root; the island's voice pill calls it via a NOPASSWD sudoers rule
+# (see sudoers-island-camera.example). Install:
+#   sudo install -m755 install/msi-webcam /usr/local/bin/msi-webcam
+EC=/sys/kernel/debug/ec/ec0/io
+OFF=46 # 0x2e
+
+# SAFETY: refuse to touch the EC on non-MSI hardware (the register is MSI-specific).
+vendor=$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)
+if [ "${MSI_WEBCAM_FORCE:-0}" != 1 ] && [[ "$vendor" != *Micro-Star* && "$vendor" != *MSI* ]]; then
+  echo "msi-webcam: refusing — '$vendor' is not MSI. EC 0x2e is MSI-specific;" >&2
+  echo "            set MSI_WEBCAM_FORCE=1 to override (DANGEROUS, you've been warned)." >&2
+  exit 3
+fi
+
+done_ec() { modprobe -r ec_sys 2>/dev/null || true; }
+modprobe ec_sys write_support=1 2>/dev/null || exit 1
+b=$(dd if="$EC" bs=1 skip="$OFF" count=1 2>/dev/null | od -An -tu1 | tr -d ' ')
+[ -n "$b" ] || {
+  done_ec
+  exit 1
+}
+case "${1:-}" in
+  on) n=$((b | 2)) ;;
+  off) n=$((b & ~2)) ;;
+  status)
+    echo $(((b >> 1) & 1))
+    done_ec
+    exit 0
+    ;;
+  *)
+    echo "usage: msi-webcam on|off|status" >&2
+    done_ec
+    exit 2
+    ;;
+esac
+printf "\x$(printf %02x "$n")" | dd of="$EC" bs=1 seek="$OFF" count=1 conv=notrunc 2>/dev/null
+done_ec

@@ -8,6 +8,11 @@
 
 DRV=/sys/bus/usb/drivers/uvcvideo
 STORE=/tmp/island-camera-unbound
+# Optional root helper that powers the webcam via the EC (a REAL kill-switch: the
+# device leaves the USB bus). If present we use it; else we fall back to a
+# uvcvideo driver unbind (portable, but only detaches the driver — cam stays
+# powered). See install/msi-webcam + install/sudoers-island-camera.example.
+WEBCAM_EC=/usr/local/bin/msi-webcam
 
 rec_pids() {
   pactl list source-outputs 2>/dev/null |
@@ -50,14 +55,18 @@ sound)
   while read -r id m; do [ -n "$id" ] && pactl set-sink-input-mute "$id" "$tgt"; done <<<"$info"
   ;;
 cam-off)
-  # Collect ALL bound uvcvideo USB interfaces first (unbinding one can drop its
-  # siblings before the loop reaches them), then unbind them.
+  # Prefer the EC kill-switch (real power-off → the webcam leaves the USB bus).
+  if [ -x "$WEBCAM_EC" ]; then exec sudo -n "$WEBCAM_EC" off; fi
+  # Fallback (no EC helper): detach the uvcvideo driver. Collect ALL bound
+  # interfaces first (unbinding one can drop its siblings), then unbind them.
   mapfile -t devs < <(for d in "$DRV"/*-*:*; do [ -e "$d" ] && basename "$d"; done)
   [ ${#devs[@]} -eq 0 ] && exit 0
   printf '%s\n' "${devs[@]}" >"$STORE"
   for n in "${devs[@]}"; do echo -n "$n" | sudo -n tee "$DRV/unbind" >/dev/null 2>&1; done
   ;;
 cam-on)
+  if [ -x "$WEBCAM_EC" ]; then exec sudo -n "$WEBCAM_EC" on; fi
+  # Fallback: rebind the stored interfaces (or reload the module).
   if [ -s "$STORE" ]; then
     while read -r n; do echo -n "$n" | sudo -n tee "$DRV/bind" >/dev/null 2>&1; done <"$STORE"
     rm -f "$STORE"

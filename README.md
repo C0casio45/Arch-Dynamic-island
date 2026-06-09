@@ -139,7 +139,7 @@ A GTK control panel lives at `apps/island-timer-app.js` (`gjs -m apps/island-tim
 
 ### Camera kill‑switch (voice pill)
 
-The camera toggle unbinds/binds the `uvcvideo` USB interface (works even mid‑call). It needs a NOPASSWD sudoers rule:
+By default the camera toggle **unbinds/binds the `uvcvideo` USB interface** (works even mid‑call; portable across webcams — it only detaches the driver, the device stays powered). It needs a NOPASSWD sudoers rule:
 
 ```sh
 # /etc/sudoers.d/island-camera  (adjust to your webcam driver)
@@ -147,6 +147,17 @@ your_user ALL=(root) NOPASSWD: /usr/bin/modprobe uvcvideo, \
   /usr/bin/tee /sys/bus/usb/drivers/uvcvideo/unbind, \
   /usr/bin/tee /sys/bus/usb/drivers/uvcvideo/bind
 ```
+
+#### Optional: real power‑off on MSI (`install/msi-webcam`)
+
+> ⚠️ **MSI‑only and hardware‑specific — don't run it blindly.** This flips a raw **EC register (`0x2e` bit 1)** to truly cut the webcam's power (it leaves the USB bus entirely = real privacy). It is **verified only on an MSI GL75 9SE (MS‑17E5, EC `17E5EMS1.101`)**. That register is the one [`msi-ec`](https://github.com/BeardOverflow/msi-ec) uses across the MSI range, so it's *likely* right on other MSI laptops but **not guaranteed**; on **non‑MSI hardware the same EC register may control fans/power rails** — so the script **refuses to run unless the DMI vendor is MSI** (override `MSI_WEBCAM_FORCE=1` only after confirming your own EC layout). Only worth it if `msi-ec` rejects your EC firmware.
+
+```sh
+sudo install -m755 install/msi-webcam /usr/local/bin/msi-webcam   # read its warning header first
+# then add the msi-webcam lines from install/sudoers-island-camera.example to your sudoers
+```
+
+`scripts/voice.sh` uses `/usr/local/bin/msi-webcam` automatically when it's present, otherwise the `uvcvideo` unbind above.
 
 ---
 
