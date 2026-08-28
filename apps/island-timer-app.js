@@ -28,7 +28,8 @@ function themeColors() {
   let bg = "#1e1e2e"
   let fg = "#eeeeee"
   let accent = null
-  const base = GLib.get_home_dir() + "/.config/omarchy/current/theme"
+  // Omarchy v4 moved per-user state out of ~/.config/omarchy/current/.
+  const base = GLib.get_home_dir() + "/.local/state/omarchy/current/theme"
   const read = (p) => {
     try {
       const [ok, bytes] = GLib.file_get_contents(p)
@@ -79,22 +80,29 @@ const luminance = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
 // text on a light button = the "blanc sur blanc" bug) doesn't fight our colors.
 const DARK_THEME = luminance(BG) < 0.5
 
-// ---- IPC to the island (async, non-blocking) -------------------------------
+// ---- IPC to the island via files -------------------------------------------
+// The AGS island (and its `ags request` IPC) is gone — the island is now a Rust
+// app that watches /tmp/island-timer-cmd for commands and publishes its live
+// state to /tmp/island-timer-state. So: commands are WRITTEN, state is READ.
+//   "timer 25" → write "25"   "timer toggle" → write "toggle"   "timer stop" → "stop"
+//   "timer state" → read the JSON {active,secs,total,paused}
 function islandRequest(msg) {
   return new Promise((resolve) => {
     try {
-      const proc = Gio.Subprocess.new(
-        ["ags", "request", "-i", "ags", msg],
-        Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
-      )
-      proc.communicate_utf8_async(null, null, (p, r) => {
+      if (msg === "timer state") {
+        let out = ""
         try {
-          const [, out] = p.communicate_utf8_finish(r)
-          resolve(out ? out.trim() : "")
+          const [ok, bytes] = GLib.file_get_contents("/tmp/island-timer-state")
+          if (ok) out = new TextDecoder().decode(bytes).trim()
         } catch (_e) {
-          resolve("")
+          /* island not running yet → leave empty (parseState falls back) */
         }
-      })
+        resolve(out)
+        return
+      }
+      const arg = msg.replace(/^timer\s+/, "") // "25" | "toggle" | "stop"
+      GLib.file_set_contents("/tmp/island-timer-cmd", new TextEncoder().encode(arg + "\n"))
+      resolve("")
     } catch (_e) {
       resolve("")
     }
